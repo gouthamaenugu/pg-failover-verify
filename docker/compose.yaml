@@ -1,0 +1,102 @@
+name: fov-s1-cli
+
+x-patroni: &patroni
+  image: fov-patroni:18-4.1.5
+  pull_policy: never
+  user: postgres
+  entrypoint: ["/opt/patroni/bin/patroni", "/lab/patroni.yaml"]
+  depends_on: [etcd]
+  environment: &patroni-env
+    PATRONI_POSTGRESQL_DATA_DIR: /var/lib/postgresql/18/docker
+  volumes:
+    - ./patroni.yaml:/lab/patroni.yaml:ro
+
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.17
+    pull_policy: never
+    entrypoint: ["/usr/local/bin/etcd"]
+    command:
+      - --name=etcd
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://etcd:2380
+      - --initial-cluster=etcd=http://etcd:2380
+    volumes:
+      - etcd-data:/etcd-data
+
+  pg1:
+    <<: *patroni
+    environment:
+      <<: *patroni-env
+      PATRONI_NAME: pg1
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg1:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg1:5432
+    volumes:
+      - ./patroni.yaml:/lab/patroni.yaml:ro
+      - pg1-data:/var/lib/postgresql
+
+  pg2:
+    <<: *patroni
+    environment:
+      <<: *patroni-env
+      PATRONI_NAME: pg2
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg2:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg2:5432
+    volumes:
+      - ./patroni.yaml:/lab/patroni.yaml:ro
+      - pg2-data:/var/lib/postgresql
+
+  kafka:
+    image: apache/kafka:3.9.0
+    pull_policy: never
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_NUM_PARTITIONS: "2"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_DEFAULT_REPLICATION_FACTOR: "1"
+      KAFKA_MIN_INSYNC_REPLICAS: "1"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
+
+  pg-sink:
+    image: postgres:18
+    pull_policy: never
+    environment:
+      POSTGRES_PASSWORD: fov-lab-postgres
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_replication_slots=16"]
+    volumes:
+      - sink-data:/var/lib/postgresql
+      - ./sink.sql:/docker-entrypoint-initdb.d/orders.sql:ro
+
+  runner:
+    image: fov-patroni:18-4.1.5
+    pull_policy: never
+    profiles: [drill]
+    entrypoint: ["/opt/patroni/bin/python", "-B", "/workspace/scripts/run_live_drill.py"]
+    working_dir: /workspace
+    environment:
+      PYTHONPATH: /workspace
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ..:/workspace:ro
+      - ../runs:/runs
+
+volumes:
+  etcd-data:
+  pg1-data:
+  pg2-data:
+  sink-data:
