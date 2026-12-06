@@ -1,5 +1,10 @@
 # pg-failover-verify
 
+[![CI](https://github.com/gouthamaenugu/pg-failover-verify/actions/workflows/ci.yml/badge.svg)](https://github.com/gouthamaenugu/pg-failover-verify/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Lean 4.35.0](https://img.shields.io/badge/Lean-4.35.0_(Pure_Core)-purple.svg)](formal/lean-toolchain)
+[![Python 3.12](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](pyproject.toml)
+
 `pg-failover-verify` checks whether a bounded PostgreSQL workload survived failover and reached the sink with the expected committed effects.
 
 ## Architecture & Motivation
@@ -120,3 +125,13 @@ The nine cases each produce their own evidence bundle.
 Each case writes its four input files and `drill.json` under `runs/<session>/<case>/`. The runner checks parity against both SQLite and PostgreSQL. For Lean parity in the container, pass `--lean-bin` after `runner` with a runnable Linux executable accessible under `/workspace`. You can also compare the bundles on the host afterwards.
 
 The Kafka client uses plaintext TCP, manual partition assignment, and uncompressed, nontransactional magic-2 batches for the lab. Its wire formats follow the [Kafka 3.9 protocol](https://kafka.apache.org/39/design/protocol/). WAL parsing follows [PostgreSQL 18 test_decoding](https://www.postgresql.org/docs/18/test-decoding.html) and the slot checks follow [PostgreSQL 18 logical replication failover](https://www.postgresql.org/docs/18/logical-replication-failover.html).
+
+## Related Verified Systems
+
+- [`pg-valkey-invalidation`](https://github.com/gouthamaenugu/pg-valkey-invalidation) — Lean 4 verified fenced version-floor cache invalidation protocol & PG18/Redis race reproducer
+- [`pg-mcp-governance-guard`](https://github.com/gouthamaenugu/pg-mcp-governance-guard) — Lean 4 verified PostgreSQL 18 SQL capability & governance guard MCP server
+- [`geode-diagnostics-mcp`](https://github.com/gouthamaenugu/geode-diagnostics-mcp) — Lean 4 verified partial-member coverage honesty & read-only Apache Geode diagnostics MCP server
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).

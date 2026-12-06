@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this software or its Lean 4 formal proofs, please cite it as below."
+type: software
+title: "pg-failover-verify: Pure Lean 4 Formal Verification and PG18/Kafka Failover CDC Verifier"
+authors:
+  - family-names: "Aenugu"
+    given-names: "Goutham Reddy"
+repository-code: "https://github.com/gouthamaenugu/pg-failover-verify"
+url: "https://github.com/gouthamaenugu/pg-failover-verify"
+license: Apache-2.0
+version: "0.1.0"
+date-released: "2026-12-05"
+abstract: "Pure core Lean 4 (v4.35.0) formal verification and timeline-scoped PostgreSQL 18 / Kafka failover CDC reconciler with native Lean/Python/SQLite parity."
