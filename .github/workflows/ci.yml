@@ -1,0 +1,158 @@
+name: CI
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install elan
+        shell: bash
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Build Lean and audit axioms
+        working-directory: formal
+        run: |
+          lake build
+          lake env lean PgFailoverVerify/AxiomCheck.lean
+
+      - name: Run Python tests
+        run: python3 -B -m unittest discover -s tests -v
+
+      - name: Verify Python, SQLite, and Lean parity
+        run: |
+          python3 -B - <<'PY'
+          import json
+          from pathlib import Path
+          import subprocess
+          import sys
+          from tempfile import TemporaryDirectory
+
+          from pg_failover_verify.reconciler import (
+              canonical_json, digest, terminal_offsets_digest, write_bundle,
+          )
+
+          sys.path.insert(0, "tests")
+          from test_reconciler import effect, fixture
+
+          lean = Path("formal/.lake/build/bin/pg_failover_verify_lean").resolve(strict=True)
+
+          def run_json(command, expected_exit, *, stdin=None):
+              result = subprocess.run(command, input=stdin, capture_output=True, timeout=90)
+              assert result.returncode == expected_exit, (
+                  command, result.returncode, result.stdout, result.stderr,
+              )
+              return json.loads(result.stdout)
+
+          def parity(bundle, candidate=lean, expected_exit=0):
+              return run_json(
+                  [sys.executable, "-B", "-m", "pg_failover_verify", "compare-parity",
+                   str(bundle), "--lean-bin", str(candidate)],
+                  expected_exit,
+              )
+
+          cases = (
+              ("sealed-agree", "AGREE", 0, True, []),
+              ("drop-41-dup-42", "VIOLATION", 1, True, []),
+              ("unsealed", "UNKNOWN", 2, False, ["sourceCaptureIncomplete"]),
+              ("conflicting-pre-fork", "INVALID_INPUT", 3, False, []),
+              ("mixed-attribution", "UNKNOWN", 2, True, ["ambiguousPayloadAttribution"]),
+              ("tampered-digest", "UNKNOWN", 2, False, ["sinkBarrierUnbound"]),
+              ("prior-run-sink-wal", "UNKNOWN", 2, False, ["sinkWalIncomplete"]),
+          )
+          with TemporaryDirectory(prefix="pg-failover-parity-") as directory:
+              root = Path(directory)
+              for name, verdict, exit_code, sealed, reasons in cases:
+                  source, sink, kafka, boundaries = fixture()
+                  if name in {"drop-41-dup-42", "mixed-attribution"}:
+                      sink = [sink[1], effect("42", 117, ordinal=1)]
+                  match name:
+                      case "unsealed":
+                          boundaries["source_capture_complete"] = False
+                          sink.pop()
+                      case "conflicting-pre-fork":
+                          source.append(effect("41", 20, tli=2, payload="conflict"))
+                      case "mixed-attribution":
+                          source.append(effect(None, 41, tli=2, payload="unkeyed"))
+                      case "tampered-digest":
+                          boundaries["sink_barrier"]["terminal_offsets_digest"] = digest("wrong")
+                      case "prior-run-sink-wal":
+                          boundaries["sink_wal"]["run_id"] = "prior"
+
+                  bundle = root / name
+                  write_bundle(bundle, source, sink, kafka, boundaries)
+                  comparison = parity(bundle)
+                  assert comparison["parity"] is True, (name, comparison)
+                  assert comparison["compared"] == ["lean", "python", "sql"], (name, comparison)
+                  report = comparison["report"]
+                  assert (report["verdict"], report["exit_code"], report["sealed"]) == (
+                      verdict, exit_code, sealed,
+                  ), (name, report)
+                  assert report["unknown_reasons"] == reasons, (name, report)
+                  if name == "drop-41-dup-42":
+                      assert report["row_counts"]["counts_equal"] is True, report
+                      assert report["violations"] == [
+                          {"kind": "duplicateEffect", "correlation_key": "42", "at_least": 2},
+                          {"kind": "missingEffect", "correlation_key": "41"},
+                      ], report
+                  print(f"{name}: {verdict} (parity)")
+
+              # Change a native Lean witness while preserving the verdict, exit code, and a valid hash.
+              bundle = root / "drop-41-dup-42"
+              sabotaged = run_json([str(lean), str(bundle)], 1)
+              sabotaged["violations"][0]["correlation_key"] = "43"
+              del sabotaged["report_sha256"]
+              sabotaged["report_sha256"] = digest(sabotaged)
+              (bundle / "sabotaged.json").write_bytes(canonical_json(sabotaged))
+              wrapper = root / "sabotaged-lean"
+              wrapper.write_text('#!/bin/sh\ncat "$1/sabotaged.json"\nexit 1\n', encoding="utf-8")
+              wrapper.chmod(0o755)
+              comparison = parity(bundle, candidate=wrapper, expected_exit=1)
+              assert comparison["parity"] is False, comparison
+              assert comparison["differences"] == {
+                  "lean": ["violations", "report_sha256", "canonical report"], "sql": [],
+              }, comparison
+              print("sabotaged-lean: mismatch detected")
+
+          # Start with a sealed native stdin control, then remove the scalar drain's run binding.
+          run_id = "native-stdin"
+          native = {
+              "run_id": run_id, "system_id": "11", "promoted_tli": 1,
+              "source_capture_complete": True, "sink_capture_complete": True,
+              "ancestry_valid": True, "partition_set": [0],
+              "source_terminal_marker": {"run_id": run_id, "marker_seq": 1, "terminal_lsn": 90},
+              "kafka_partition_seals": [{
+                  "run_id": run_id, "partition": 0, "source_terminal_lsn": 90,
+                  "terminal_offset": 2, "terminal_next_offset": 3, "producer_acked": True,
+              }],
+              "sink_barrier": {
+                  "run_id": run_id, "terminal_offsets_digest": terminal_offsets_digest({0: 2}),
+                  "barrier_commit_lsn": 120,
+                  "consumer_offsets": [{"partition": 0, "committed_offset": 3}],
+              },
+              "sink_wal_drain_lsn": 120, "sink_wal_drain_run_id": run_id,
+          }
+          report = run_json([str(lean), "-"], 0, stdin=canonical_json(native))
+          assert (report["verdict"], report["exit_code"], report["sealed"]) == ("AGREE", 0, True), report
+          del native["sink_wal_drain_run_id"]
+          report = run_json([str(lean), "-"], 2, stdin=canonical_json(native))
+          assert (report["verdict"], report["exit_code"], report["sealed"]) == ("UNKNOWN", 2, False), report
+          assert report["unknown_reasons"] == ["sinkDrainLag"], report
+          print("scalar_no_run_id: UNKNOWN (exit 2, sealed=False)")
+          PY
