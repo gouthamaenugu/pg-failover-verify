@@ -1,12 +1,29 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "pg-failover-verify"
 version = "0.1.0"
+description = "Pure Lean 4 formal verification and zero-receipt-table PG18/Kafka failover CDC verifier"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
+keywords = [
+  "postgresql",
+  "failover",
+  "cdc",
+  "kafka",
+  "formal-verification",
+  "lean4",
+]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/gouthamaenugu/pg-failover-verify"
+Repository = "https://github.com/gouthamaenugu/pg-failover-verify"
+Issues = "https://github.com/gouthamaenugu/pg-failover-verify/issues"
 
 [project.scripts]
 pg-failover-verify = "pg_failover_verify.cli:main"
