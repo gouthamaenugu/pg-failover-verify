@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pg-failover-verify"
-version = "0.1.0"
+version = "0.1.1"
 description = "Pure Lean 4 formal verification and zero-receipt-table PG18/Kafka failover CDC verifier"
 readme = "README.md"
 license = "Apache-2.0"

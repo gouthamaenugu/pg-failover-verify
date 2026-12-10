@@ -8,6 +8,6 @@ authors:
 repository-code: "https://github.com/gouthamaenugu/pg-failover-verify"
 url: "https://github.com/gouthamaenugu/pg-failover-verify"
 license: Apache-2.0
-version: "0.1.0"
-date-released: "2026-12-05"
+version: "0.1.1"
+date-released: "2026-12-09"
 abstract: "Pure core Lean 4 (v4.35.0) formal verification and timeline-scoped PostgreSQL 18 / Kafka failover CDC reconciler with native Lean/Python/SQLite parity."
