@@ -5,6 +5,7 @@
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Lean 4.35.0](https://img.shields.io/badge/Lean-4.35.0_(Pure_Core)-purple.svg)](formal/lean-toolchain)
 [![Python 3.12](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](pyproject.toml)
+[![DOI](https://zenodo.org/badge/github/1485292098.svg)](https://doi.org/10.5281/zenodo.25037109)
 
 `pg-failover-verify` checks whether a bounded PostgreSQL workload survived failover and reached the sink with the expected committed effects.
 

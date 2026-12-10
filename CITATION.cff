@@ -10,4 +10,12 @@ url: "https://github.com/gouthamaenugu/pg-failover-verify"
 license: Apache-2.0
 version: "0.1.1"
 date-released: "2026-12-09"
+doi: "10.5281/zenodo.25037109"
+identifiers:
+  - description: "Concept DOI (all versions — always resolves to latest release on Zenodo)"
+    type: doi
+    value: "10.5281/zenodo.25037109"
+  - description: "Version v0.1.1 archived snapshot on Zenodo"
+    type: doi
+    value: "10.5281/zenodo.25037110"
 abstract: "Pure core Lean 4 (v4.35.0) formal verification and timeline-scoped PostgreSQL 18 / Kafka failover CDC reconciler with native Lean/Python/SQLite parity."
